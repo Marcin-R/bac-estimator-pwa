@@ -14,6 +14,10 @@
   <header><div class="wrap"><h1>BAC Model</h1><p>Offline, probabilistic estimates</p></div></header>
   <main class="wrap">
     <aside class="safety"><strong>Do not use this estimate to decide whether to drive, work, or perform safety-critical activities.</strong> BAC cannot be reliably determined from a model. Even a low or zero estimate does not mean you are sober, unimpaired, or legally permitted to drive. Use a reliable measurement and arrange safe transport.</aside>
+    <aside class="updates" aria-label="App updates">
+      <div class="actions"><button type="button" id="check-updates" disabled>Check for updates</button><button type="button" id="apply-update" hidden>Update now</button></div>
+      <p id="update-status" role="status" aria-live="polite">Starting offline support…</p>
+    </aside>
     <div id="notice" role="status" aria-live="polite"></div>
     <div id="app"></div>
   </main>

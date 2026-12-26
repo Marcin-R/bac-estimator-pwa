@@ -13,6 +13,8 @@ python3 -m http.server 8000
 
 Open `http://localhost:8000/`. Service workers require localhost or HTTPS. For deployment, publish this directory on an HTTPS static host. Open it once online and allow the service worker to install before using it offline. Home-screen installation is browser-dependent; on iOS, use Safari's Share → Add to Home Screen. When changing app assets, increment the cache version in `sw.js` so existing installations receive the update.
 
+The app checks for updates when opened, when connectivity returns, and periodically when it becomes visible. Use **Check for updates** to check manually. When a new offline version is ready, **Update now** asks for confirmation before reloading; save any in-progress edits first. Other open tabs offer their own reload instead of reloading automatically. A downloaded update can be applied offline. The previous version did not include these controls: to receive this first update, open the old app while online and allow time for the download, then close all app tabs or home-screen windows and reopen it.
+
 ## Use
 
 1. Review the profile and priors. A blank TBW mean uses the body-fat formula when body fat is supplied, otherwise the selected Watson equation; a blank relative SD uses the corresponding default. Relative SD is entered as a fraction (for example, `0.115` for 11.5%).

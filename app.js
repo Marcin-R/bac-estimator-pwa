@@ -1,5 +1,6 @@
 import { TYPES, MEALS, formatTime, parseTime, sequenceTimes, simulate, evaluateCalibration, posterior, bodyWater, drinkDuration, withDrinkDuration, addDrink, changeDrinkStart, duplicateDrink, chartExtent } from './model.js';
 import { newState, validateState, allObservations } from './state.js';
+import { setupUpdates } from './updates.js';
 
 const KEY = 'bac-model-v1', app = document.querySelector('#app'), notice = document.querySelector('#notice');
 let state = newState(), tab = 'dashboard', result = null, storageBlocked = false;
@@ -245,4 +246,14 @@ if (state.drinks.length && !storageBlocked) {
   catch (error) { message(`Saved session loaded, but simulation failed: ${error.message}`); }
 }
 render();
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(error => message(`Offline installation unavailable: ${error.message}`));
+setupUpdates({
+  serviceWorker: navigator.serviceWorker,
+  checkButton: document.querySelector('#check-updates'),
+  applyButton: document.querySelector('#apply-update'),
+  status: document.querySelector('#update-status'),
+  lifecycle: document,
+  connectivity: window,
+  isOnline: () => navigator.onLine,
+  confirmUpdate: () => confirm('Apply the update and reload? Unsaved edits in this tab will be lost.'),
+  reload: () => location.reload()
+});

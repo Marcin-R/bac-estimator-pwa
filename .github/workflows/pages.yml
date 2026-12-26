@@ -38,7 +38,7 @@ jobs:
       - name: Prepare static site
         run: |
           mkdir _site
-          cp index.html app.js model.js state.js style.css manifest.json icon.svg icon-192.png icon-512.png sw.js .nojekyll _site/
+          cp index.html app.js model.js state.js updates.js style.css manifest.json icon.svg icon-192.png icon-512.png sw.js .nojekyll _site/
       - name: Upload static site
         uses: actions/upload-pages-artifact@v3
         with:
