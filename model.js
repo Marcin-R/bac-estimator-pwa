@@ -40,6 +40,57 @@ export function resolveDrink(drink) {
   const [start, finish] = sequenceTimes([drink.startTime, drink.finishTime]);
   return { ...drink, start, finish };
 }
+export function drinkDuration(drink) {
+  const resolved = resolveDrink(drink);
+  return resolved.finish - resolved.start;
+}
+export function withDrinkDuration(drink, duration) {
+  if (!Number.isInteger(duration) || duration < 0 || duration >= 1440) throw new Error('Duration must be a whole number of minutes between 0 and 1439.');
+  return { ...drink, finishTime: formatTime(parseTime(drink.startTime) + duration) };
+}
+function arrangeDrinks(entries) {
+  entries.sort((a, b) => a.time - b.time || a.index - b.index);
+  if (entries.length && entries.at(-1).time - entries[0].time >= 1440) throw new Error('Drinks must start within a 24-hour session.');
+  return { drinks: entries.map(entry => entry.drink), order: entries.map(entry => entry.index) };
+}
+function timedDrinks(drinks) {
+  const times = sequenceTimes(drinks.map(drink => drink.startTime));
+  return drinks.map((drink, index) => ({ drink, index, time: times[index] }));
+}
+function nearestDay(time, reference) {
+  return time + 1440 * Math.round((reference - time) / 1440);
+}
+export function addDrink(drinks, drink) {
+  const entries = timedDrinks(drinks);
+  const time = parseTime(drink.startTime);
+  entries.push({ drink, index: drinks.length, time: entries.length ? nearestDay(time, entries.at(-1).time) : time });
+  return arrangeDrinks(entries);
+}
+export function changeDrinkStart(drinks, index, startTime) {
+  const entries = timedDrinks(drinks);
+  if (!entries[index]) throw new Error('Drink not found.');
+  const entry = entries[index], duration = drinkDuration(entry.drink);
+  entry.time = nearestDay(parseTime(startTime), entry.time);
+  entry.drink = withDrinkDuration({ ...entry.drink, startTime }, duration);
+  return arrangeDrinks(entries);
+}
+export function duplicateDrink(drinks, index) {
+  const entries = timedDrinks(drinks);
+  if (!entries[index]) throw new Error('Drink not found.');
+  const source = entries[index], duration = drinkDuration(source.drink);
+  const start = source.time + duration;
+  const drink = withDrinkDuration({ ...source.drink, startTime: formatTime(start) }, duration);
+  entries.push({ drink, index: drinks.length, time: start });
+  return arrangeDrinks(entries);
+}
+export function chartExtent(points, drinks) {
+  const starts = sequenceTimes(drinks.map(drink => drink.startTime));
+  const latestFinish = drinks.reduce((latest, drink, i) => Math.max(latest, starts[i] + drinkDuration(drink) - points[0].time), 0);
+  const lastActive = points.reduce((last, point, i) => point.high > 0 ? i * 10 : last, 0);
+  const minutes = Math.min(1440, Math.max(300, Math.ceil(Math.max(latestFinish, lastActive) / 60) * 60));
+  const max = Math.max(0.5, ...points.slice(0, minutes / 10 + 1).map(point => point.high));
+  return { minutes, max: max > 0.5 ? max * 1.05 : 0.5 };
+}
 export function toBlood(value, unit) {
   finite(value, 0, 10, 'Reading');
   if (unit !== 'mg/L' && unit !== '‰') throw new Error('Invalid reading unit.');

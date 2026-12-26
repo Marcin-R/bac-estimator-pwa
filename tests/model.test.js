@@ -2,7 +2,8 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   parseTime, sequenceTimes, resolveDrink, toBlood, deviceError,
-  evaluateCalibration, posterior, simulate, defaultProfile, seededRandom, bodyWater
+  evaluateCalibration, posterior, simulate, defaultProfile, seededRandom, bodyWater,
+  drinkDuration, withDrinkDuration, duplicateDrink, changeDrinkStart, addDrink, chartExtent
 } from '../model.js';
 import { newState, validateState } from '../state.js';
 
@@ -15,6 +16,48 @@ describe('Given times around midnight', () => {
       assert.throws(() => parseTime(invalid));
     }
     assert.throws(() => sequenceTimes(['23:00', '22:00', '21:00']));
+  });
+});
+
+describe('Given a BAC projection', () => {
+  it('starts at five hours and expands to include later values and drinks', () => {
+    const points = Array.from({ length: 145 }, (_, i) => ({ time: 1200 + i * 10, low: 0, median: 0, high: 0 }));
+    assert.deepEqual(chartExtent(points, []), { minutes: 300, max: 0.5 });
+    points[37].high = 1.4;
+    const extended = chartExtent(points, []);
+    assert.equal(extended.minutes, 420);
+    assert.ok(extended.max >= 1.4);
+    points[37].high = 0;
+    const drinks = [{ startTime: '20:00', finishTime: '20:30' }, { startTime: '01:00', finishTime: '02:30' }];
+    assert.equal(chartExtent(points, drinks).minutes, 420);
+  });
+});
+
+describe('Given drinks in a session', () => {
+  const drink = (startTime, finishTime) => ({ startTime, finishTime, volumeMl: 500, abvPercent: 5, drinkType: 'sealed' });
+  it('updates duration and finish across midnight without changing the dose', () => {
+    const updated = withDrinkDuration(drink('23:50', '00:20'), 45);
+    assert.equal(updated.finishTime, '00:35');
+    assert.equal(drinkDuration(updated), 45);
+    assert.equal(updated.volumeMl, 500);
+    assert.throws(() => withDrinkDuration(updated, -1));
+    assert.throws(() => withDrinkDuration(updated, 1440));
+    assert.throws(() => withDrinkDuration(updated, 2.5));
+  });
+  it('duplicates a drink after its finish and orders it chronologically, including midnight', () => {
+    const original = [drink('23:30', '00:00'), drink('00:15', '00:45')];
+    const { drinks } = duplicateDrink(original, 0);
+    assert.deepEqual(drinks.map(d => d.startTime), ['23:30', '00:00', '00:15']);
+    assert.equal(drinks[1].finishTime, '00:30');
+    assert.equal(drinks[1].volumeMl, 500);
+  });
+  it('reorders edited or added start times around midnight without mutating originals', () => {
+    const original = [drink('23:30', '00:00'), drink('00:15', '00:45')];
+    const edited = changeDrinkStart(original, 0, '00:20');
+    assert.deepEqual(edited.drinks.map(d => d.startTime), ['00:15', '00:20']);
+    assert.equal(edited.drinks[1].finishTime, '00:50');
+    assert.deepEqual(original.map(d => d.startTime), ['23:30', '00:15']);
+    assert.deepEqual(addDrink(original, drink('00:05', '00:35')).drinks.map(d => d.startTime), ['23:30', '00:05', '00:15']);
   });
 });
 
