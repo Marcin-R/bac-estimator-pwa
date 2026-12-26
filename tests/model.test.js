@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {
   parseTime, sequenceTimes, resolveDrink, toBlood, deviceError,
   evaluateCalibration, posterior, simulate, defaultProfile, seededRandom, bodyWater,
-  drinkDuration, withDrinkDuration, duplicateDrink, changeDrinkStart, addDrink, chartExtent
+  drinkDuration, withDrinkDuration, duplicateDrink, changeDrinkStart, addDrink, chartExtent, chartNowOffset
 } from '../model.js';
 import { newState, validateState } from '../state.js';
 
@@ -20,6 +20,13 @@ describe('Given times around midnight', () => {
 });
 
 describe('Given a BAC projection', () => {
+  it('shows now only inside the existing chart range, including across midnight', () => {
+    assert.equal(chartNowOffset(23 * 60 + 40, 15, 0, 300), 35);
+    assert.equal(chartNowOffset(23 * 60 + 40, 15, 265, 300), 300);
+    assert.equal(chartNowOffset(23 * 60 + 40, 15, 266, 300), null);
+    assert.equal(chartNowOffset(23 * 60 + 40, 15, 1440, 300), null);
+    assert.equal(chartNowOffset(20 * 60, 19 * 60, 0, 300), null);
+  });
   it('starts at five hours and expands to include later values and drinks', () => {
     const points = Array.from({ length: 145 }, (_, i) => ({ time: 1200 + i * 10, low: 0, median: 0, high: 0 }));
     assert.deepEqual(chartExtent(points, []), { minutes: 300, max: 0.5 });

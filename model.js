@@ -91,6 +91,10 @@ export function chartExtent(points, drinks) {
   const max = Math.max(0.5, ...points.slice(0, minutes / 10 + 1).map(point => point.high));
   return { minutes, max: max > 0.5 ? max * 1.05 : 0.5 };
 }
+export function chartNowOffset(origin, currentMinute, elapsedMinutes, chartMinutes) {
+  const offset = ((currentMinute - origin) % 1440 + 1440) % 1440 + elapsedMinutes;
+  return offset >= 0 && offset <= chartMinutes ? offset : null;
+}
 export function toBlood(value, unit) {
   finite(value, 0, 10, 'Reading');
   if (unit !== 'mg/L' && unit !== '‰') throw new Error('Invalid reading unit.');

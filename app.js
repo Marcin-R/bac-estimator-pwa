@@ -1,4 +1,4 @@
-import { TYPES, MEALS, formatTime, parseTime, sequenceTimes, simulate, evaluateCalibration, posterior, bodyWater, drinkDuration, withDrinkDuration, addDrink, changeDrinkStart, duplicateDrink, chartExtent } from './model.js';
+import { TYPES, MEALS, formatTime, parseTime, sequenceTimes, simulate, evaluateCalibration, posterior, bodyWater, drinkDuration, withDrinkDuration, addDrink, changeDrinkStart, duplicateDrink, chartExtent, chartNowOffset } from './model.js';
 import { newState, validateState, allObservations } from './state.js';
 import { setupUpdates } from './updates.js';
 
@@ -28,7 +28,10 @@ function persist(next, importing = false) {
 function recalculate() {
   result = null;
   const calculated = simulate({ profile: state.profile, drinks: state.drinks, meals: state.meals, observations: allObservations(state) });
-  calculated.calculatedAt = now();
+  const time = new Date();
+  calculated.calculatedAt = formatTime(time.getHours() * 60 + time.getMinutes());
+  calculated.clockMinute = time.getHours() * 60 + time.getMinutes() + time.getSeconds() / 60 + time.getMilliseconds() / 60000;
+  calculated.timestamp = time.getTime();
   result = calculated;
 }
 function update(action) {
@@ -68,7 +71,8 @@ function chart(points) {
     ${[0.5, 0.2].map(n => `<line x1="40" x2="700" y1="${y(n)}" y2="${y(n)}" stroke="#9e6049" stroke-dasharray="6 5"/><text x="4" y="${y(n)}">${n}</text>`).join('')}
     <text x="4" y="20">${num(max)}</text><line x1="40" x2="700" y1="180" y2="180" stroke="#415b68"/>
     ${ticks.map(hour => `<text x="${x(hour * 6)}" y="202" text-anchor="${hour === 0 ? 'start' : hour === hours ? 'end' : 'middle'}">${formatTime(points[0].time + hour * 60)}</text>`).join('')}
-    ${markers}<line id="chart-cursor" x1="40" x2="40" y1="20" y2="180" stroke="#142d40" visibility="hidden"/>
+    ${markers}<g id="chart-now" visibility="hidden" pointer-events="none"><line y1="20" y2="180" stroke="#6846a5" stroke-width="2" stroke-dasharray="4 3"/><text y="32" fill="#6846a5">Now</text></g>
+    <line id="chart-cursor" x1="40" x2="40" y1="20" y2="180" stroke="#142d40" visibility="hidden" pointer-events="none"/>
     </svg><div id="chart-info" class="chart-info" hidden></div></div>`;
 }
 function dashboard() {
@@ -83,7 +87,7 @@ function dashboard() {
       <h3>Peak BAC</h3><p>${trio(result.peak)} ‰</p><p>Peak time percentiles: ${trio(result.peakTime, clock)}</p>
       <h3>Threshold clearance times</h3><p class="muted">2.5th / median / 97.5th percentile. Already below a threshold is reported at peak. Beyond 24h means that percentile was not observed within the simulation horizon.</p>
       <div class="table-wrap"><table><thead><tr><th>Concentration</th><th>Clock times</th></tr></thead><tbody>${[['Below 0.50 ‰', '0.5'], ['Below 0.20 ‰', '0.2'], ['Zero', '0']].map(([label, key]) => `<tr><th>${label}</th><td>${trio(result.clearance[key], clock)}</td></tr>`).join('')}</tbody></table></div>
-      ${chart(result.points)}<p class="muted">The shaded band is the 2.5th–97.5th percentile; the line is the median. Dots mark drink start times. Times are local; the chart expands beyond five hours when needed. Thresholds are model reference values, not legal or safety determinations.</p>`;
+      ${chart(result.points)}<p class="muted">The shaded band is the 2.5th–97.5th percentile; the line is the median. Dots mark drink start times. The purple “Now” line appears only within the shown range and assumes the session began in the previous 24 hours. Times are local; the chart expands beyond five hours when needed. Thresholds are model reference values, not legal or safety determinations.</p>`;
   }
   return `<section><h2>Dashboard</h2>${button('Run simulation', 'simulate')} ${contents}<p class="muted">Linear clearance to zero omits slower Michaelis–Menten elimination below approximately 0.15 g/L. Model assumptions and personal variability can make these estimates inaccurate.</p></section>`;
 }
@@ -116,8 +120,26 @@ function profile() {
 function render() {
   document.querySelectorAll('nav button').forEach(b => b.setAttribute('aria-current', b.dataset.tab === tab ? 'page' : 'false'));
   app.innerHTML = ({ dashboard, session, calibration, profile })[tab]();
+  updateNowMarker();
 }
+function updateNowMarker() {
+  const svg = document.querySelector('#bac-chart');
+  if (!svg || !result) return;
+  const marker = svg.querySelector('#chart-now');
+  const minutes = Number(svg.dataset.steps) * 10;
+  const offset = state.drinks.length ? chartNowOffset(result.origin, result.clockMinute, (Date.now() - result.timestamp) / 60000, minutes) : null;
+  if (offset === null) { marker.setAttribute('visibility', 'hidden'); return; }
+  const x = 40 + offset / minutes * 660;
+  const line = marker.querySelector('line'), label = marker.querySelector('text');
+  line.setAttribute('x1', x); line.setAttribute('x2', x);
+  label.setAttribute('x', x > 660 ? x - 4 : x + 4);
+  label.setAttribute('text-anchor', x > 660 ? 'end' : 'start');
+  marker.setAttribute('visibility', 'visible');
+}
+setInterval(updateNowMarker, 10000);
+document.addEventListener('visibilitychange', updateNowMarker);
 document.addEventListener('click', event => {
+  if (!event.target.closest('#bac-chart')) hideChartInfo();
   const target = event.target.closest('button');
   if (!target) return;
   if (target.dataset.tab) { tab = target.dataset.tab; render(); return; }
@@ -227,13 +249,19 @@ function chartPointer(event) {
   const x = (event.clientX - rect.left) / rect.width * 720;
   showChartPoint(svg, (x - 40) / 660 * Number(svg.dataset.steps));
 }
+function hideChartInfo() {
+  const cursor = document.querySelector('#chart-cursor'), info = document.querySelector('#chart-info');
+  if (cursor && info) { cursor.setAttribute('visibility', 'hidden'); info.hidden = true; }
+}
 document.addEventListener('pointermove', chartPointer);
-document.addEventListener('pointerdown', chartPointer);
+document.addEventListener('pointerdown', event => {
+  if (event.target.closest('#bac-chart')) { chartPointer(event); return; }
+  hideChartInfo();
+});
 document.addEventListener('pointerout', event => {
   const svg = event.target.closest('#bac-chart');
   if (!svg || event.pointerType === 'touch' || svg.contains(event.relatedTarget) || document.activeElement === svg) return;
-  svg.querySelector('#chart-cursor').setAttribute('visibility', 'hidden');
-  document.querySelector('#chart-info').hidden = true;
+  hideChartInfo();
 });
 document.addEventListener('keydown', event => {
   if (!event.target.matches('#bac-chart') || !['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
