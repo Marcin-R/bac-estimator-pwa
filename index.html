@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#122439">
+  <meta name="description" content="Offline probabilistic BAC model for educational use">
+  <link rel="manifest" href="./manifest.json">
+  <link rel="icon" href="./icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="./style.css">
+  <title>BAC Model</title>
+</head>
+<body>
+  <header><div class="wrap"><h1>BAC Model</h1><p>Offline, probabilistic estimates</p></div></header>
+  <main class="wrap">
+    <aside class="safety"><strong>Do not use this estimate to decide whether to drive, work, or perform safety-critical activities.</strong> BAC cannot be reliably determined from a model. Even a low or zero estimate does not mean you are sober, unimpaired, or legally permitted to drive. Use a reliable measurement and arrange safe transport.</aside>
+    <div id="notice" role="status" aria-live="polite"></div>
+    <div id="app"></div>
+  </main>
+  <nav aria-label="Main navigation">
+    <button data-tab="dashboard">Dashboard</button><button data-tab="session">Session Log</button><button data-tab="calibration">Calibration</button><button data-tab="profile">Profile &amp; Backup</button>
+  </nav>
+  <script type="module" src="./app.js"></script>
+</body>
+</html>
