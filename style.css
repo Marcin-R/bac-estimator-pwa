@@ -4,3 +4,4 @@
 #chart-now text{fill:#6846a5}
 .chart-info{white-space:nowrap;max-width:none;font-size:clamp(.65rem,3vw,.8rem)}.percentile-fields{max-width:440px;grid-template-columns:repeat(2,minmax(0,1fr))}
 .readout{display:inline-block;white-space:nowrap;max-width:100%;overflow-x:auto;vertical-align:bottom}
+.clearance tr,.clearance th,.clearance td{display:block}.clearance th{border:0;padding:.6rem 0 0}.clearance td{padding:0 0 .6rem}.metric{font-size:clamp(1.2rem,7vw,1.55rem)}p:not(.metric)>.readout,.clearance .readout{font-size:min(1em,4.4vw)}
