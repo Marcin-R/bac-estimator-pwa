@@ -185,12 +185,22 @@ const quantile = (values, p) => {
   const index = (sorted.length - 1) * p, lo = Math.floor(index), hi = Math.ceil(index);
   return sorted[lo] + (sorted[hi] - sorted[lo]) * (index - lo);
 };
-const summary = values => ({ low: quantile(values, 0.025), median: quantile(values, 0.5), high: quantile(values, 0.975) });
+export const DEFAULT_PERCENTILES = Object.freeze({ low: 2.5, high: 97.5 });
+export function validatePercentiles(range) {
+  if (!range || typeof range !== 'object' ||
+      typeof range.low !== 'number' || typeof range.high !== 'number' ||
+      !Number.isInteger(range.low * 2) || !Number.isInteger(range.high * 2) ||
+      range.low < 0 || range.low >= 50 || range.high <= 50 || range.high > 100) {
+    throw new Error('Percentiles must be in 0.5-point steps: lower 0–49.5, upper 50.5–100.');
+  }
+}
+const summary = (values, range) => ({ low: quantile(values, range.low / 100), median: quantile(values, 0.5), high: quantile(values, range.high / 100) });
 export function seededRandom(seed) {
   let state = seed >>> 0;
   return () => { state = (Math.imul(state, 1664525) + 1013904223) >>> 0; return (state + 1) / 4294967297; };
 }
-export function simulate({ profile, drinks, meals, observations = [], iterations = 1000, random = Math.random }) {
+export function simulate({ profile, drinks, meals, observations = [], percentiles = DEFAULT_PERCENTILES, iterations = 1000, random = Math.random }) {
+  validatePercentiles(percentiles);
   const water = bodyWater(profile), beta = posterior(observations, profile.betaMean, profile.betaSD);
   finite(iterations, 1, 10000, 'Iterations');
   if (!Number.isInteger(iterations) || !Array.isArray(drinks) || !Array.isArray(meals)) throw new Error('Invalid simulation input.');
@@ -256,7 +266,7 @@ export function simulate({ profile, drinks, meals, observations = [], iterations
   for (const threshold of [0.5, 0.2, 0]) {
     const values = clearance[threshold].map(v => Number.isNaN(v) ? Infinity : v);
     const q = p => { const sorted = [...values].sort((a, b) => a - b); return sorted[Math.ceil((sorted.length - 1) * p)]; };
-    clearanceSummary[threshold] = { low: q(0.025), median: q(0.5), high: q(0.975) };
+    clearanceSummary[threshold] = { low: q(percentiles.low / 100), median: q(0.5), high: q(percentiles.high / 100) };
   }
-  return { origin, points: curves.map((values, i) => ({ time: origin + i * 10, ...summary(values) })), peak: summary(peaks), peakTime: summary(peakTimes), clearance: clearanceSummary, beta };
+  return { origin, points: curves.map((values, i) => ({ time: origin + i * 10, ...summary(values, percentiles) })), peak: summary(peaks, percentiles), peakTime: summary(peakTimes, percentiles), clearance: clearanceSummary, beta };
 }

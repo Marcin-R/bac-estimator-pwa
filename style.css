@@ -2,3 +2,5 @@
 .drink-entry summary{cursor:pointer}.drink-entry summary:focus-visible,#bac-chart:focus-visible{outline:3px solid #f3a949;outline-offset:2px}.chart-wrap{position:relative}#bac-chart{display:block;touch-action:none}.chart-info{position:absolute;top:1.2rem;transform:translateX(-50%);max-width:calc(100% - 1rem);background:#122439;color:white;border-radius:.4rem;padding:.4rem .6rem;font-size:.8rem;pointer-events:none;z-index:1}.chart-info[hidden]{display:none}
 .updates{background:#e8f4f3;border-radius:.6rem;padding:.75rem;margin-bottom:1rem}.updates p{margin:.5rem 0 0;font-size:.9rem}.updates button[hidden]{display:none}
 #chart-now text{fill:#6846a5}
+.chart-info{white-space:nowrap;max-width:none;font-size:clamp(.65rem,3vw,.8rem)}.percentile-fields{max-width:440px;grid-template-columns:repeat(2,minmax(0,1fr))}
+.readout{display:inline-block;white-space:nowrap;max-width:100%;overflow-x:auto;vertical-align:bottom}

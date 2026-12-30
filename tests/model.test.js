@@ -102,6 +102,48 @@ describe('Given a calibration series', () => {
 });
 
 describe('Given a simulated session', () => {
+  it('computes the requested half-point empirical percentiles across all outputs', () => {
+    const base = { profile: defaultProfile(), drinks: [{ startTime: '20:00', finishTime: '20:30', volumeMl: 500, abvPercent: 5, drinkType: 'sealed' }], meals: [], percentiles: { low: 5.5, high: 94.5 } };
+    const aggregate = simulate({ ...base, iterations: 80, random: seededRandom(42) });
+    const random = seededRandom(42);
+    const runs = Array.from({ length: 80 }, () => simulate({ ...base, iterations: 1, random }));
+    const ordered = values => values.sort((a, b) => a - b);
+    const interpolation = (values, p) => {
+      const sorted = ordered(values), index = (sorted.length - 1) * p, lo = Math.floor(index), hi = Math.ceil(index);
+      return sorted[lo] + (sorted[hi] - sorted[lo]) * (index - lo);
+    };
+    for (const [actual, sample] of [
+      [aggregate.points[12], run => run.points[12].median],
+      [aggregate.peak, run => run.peak.median],
+      [aggregate.peakTime, run => run.peakTime.median]
+    ]) {
+      assert.equal(actual.low, interpolation(runs.map(sample), 0.055));
+      assert.equal(actual.high, interpolation(runs.map(sample), 0.945));
+    }
+    for (const threshold of ['0.5', '0.2', '0']) {
+      const sorted = ordered(runs.map(run => run.clearance[threshold].median));
+      assert.equal(aggregate.clearance[threshold].low, sorted[Math.ceil((sorted.length - 1) * 0.055)]);
+      assert.equal(aggregate.clearance[threshold].high, sorted[Math.ceil((sorted.length - 1) * 0.945)]);
+    }
+  });
+  it('uses the selected percentiles consistently for curves, peaks and clearance', () => {
+    const base = { profile: defaultProfile(), drinks: [{ startTime: '20:00', finishTime: '20:30', volumeMl: 500, abvPercent: 5, drinkType: 'sealed' }], meals: [], iterations: 400 };
+    const wide = simulate({ ...base, percentiles: { low: 2.5, high: 97.5 }, random: seededRandom(42) });
+    const narrow = simulate({ ...base, percentiles: { low: 10, high: 90 }, random: seededRandom(42) });
+    const compare = (a, b) => { assert.ok(a.low <= b.low); assert.equal(a.median, b.median); assert.ok(a.high >= b.high); };
+    wide.points.forEach((point, i) => compare(point, narrow.points[i]));
+    compare(wide.peak, narrow.peak);
+    compare(wide.peakTime, narrow.peakTime);
+    for (const threshold of ['0.5', '0.2', '0']) compare(wide.clearance[threshold], narrow.clearance[threshold]);
+    assert.ok(wide.peak.low < narrow.peak.low);
+    assert.ok(wide.peak.high > narrow.peak.high);
+  });
+  it('rejects percentile values outside the valid half-point range', () => {
+    const base = { profile: defaultProfile(), drinks: [], meals: [], iterations: 1 };
+    for (const percentiles of [{ low: 5.1, high: 95 }, { low: -0.5, high: 95 }, { low: 50, high: 95 }, { low: 5, high: 50 }, { low: 5, high: 100.5 }]) {
+      assert.throws(() => simulate({ ...base, percentiles }));
+    }
+  });
   it('starts new profiles with population-based example values', () => {
     const profile = defaultProfile();
     assert.equal(profile.weight, 90.7);
@@ -135,6 +177,16 @@ describe('Given a simulated session', () => {
 });
 
 describe('Given imported backup data', () => {
+  it('defaults old backups and validates persisted percentile settings', () => {
+    const old = newState();
+    delete old.percentiles;
+    assert.deepEqual(validateState(old).percentiles, { low: 2.5, high: 97.5 });
+    const saved = newState();
+    saved.percentiles = { low: 5.5, high: 94.5 };
+    assert.deepEqual(validateState(JSON.parse(JSON.stringify(saved))).percentiles, saved.percentiles);
+    saved.percentiles.high = 94.7;
+    assert.throws(() => validateState(saved));
+  });
   it('accepts a complete backup and rejects malformed empty calibration settings', () => {
     assert.doesNotThrow(() => validateState(newState()));
     const state = newState();

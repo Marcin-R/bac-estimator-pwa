@@ -27,7 +27,7 @@ function persist(next, importing = false) {
 }
 function recalculate() {
   result = null;
-  const calculated = simulate({ profile: state.profile, drinks: state.drinks, meals: state.meals, observations: allObservations(state) });
+  const calculated = simulate({ profile: state.profile, drinks: state.drinks, meals: state.meals, observations: allObservations(state), percentiles: state.percentiles });
   const time = new Date();
   calculated.calculatedAt = formatTime(time.getHours() * 60 + time.getMinutes());
   calculated.clockMinute = time.getHours() * 60 + time.getMinutes() + time.getSeconds() / 60 + time.getMilliseconds() / 60000;
@@ -49,10 +49,10 @@ function update(action) {
     render();
   } catch (error) { message(`Not saved: ${error.message}`); render(); }
 }
-const field = (label, path, value, options = {}) => `<label>${escape(label)}<input data-path="${path}" type="${options.type || 'number'}" value="${escape(value)}" ${options.type === 'text' ? 'placeholder="HH:MM" inputmode="numeric" pattern="[0-9]{2}:[0-9]{2}" maxlength="5"' : `step="${options.step || 'any'}"`} ${options.optional ? 'data-optional="true"' : ''}></label>`;
+const field = (label, path, value, options = {}) => `<label>${escape(label)}<input data-path="${path}" type="${options.type || 'number'}" value="${escape(value)}" ${options.type === 'text' ? 'placeholder="HH:MM" inputmode="numeric" pattern="[0-9]{2}:[0-9]{2}" maxlength="5"' : `step="${options.step || 'any'}" ${options.min !== undefined ? `min="${options.min}"` : ''} ${options.max !== undefined ? `max="${options.max}"` : ''}`} ${options.optional ? 'data-optional="true"' : ''}></label>`;
 const select = (label, path, value, entries) => `<label>${escape(label)}<select data-path="${path}">${Object.entries(entries).map(([v, text]) => `<option value="${escape(v)}" ${String(value) === v ? 'selected' : ''}>${escape(text)}</option>`).join('')}</select></label>`;
 const button = (text, action, index = '') => `<button type="button" data-action="${action}" data-index="${index}">${text}</button>`;
-const clock = value => Number.isFinite(value) ? `${formatTime(value)}${value >= 1440 ? ' (+1 day)' : ''}` : 'Beyond 24h';
+const clock = value => Number.isFinite(value) ? `${formatTime(value)}${Math.round(value) >= 1440 ? `+${Math.floor(Math.round(value) / 1440)}d` : ''}` : 'Beyond 24h';
 const num = n => n > 0 && n < 0.01 ? '<0.01' : Number(n).toFixed(2);
 const trio = (x, formatter = num) => `${formatter(x.low)} / ${formatter(x.median)} / ${formatter(x.high)}`;
 function chart(points) {
@@ -66,7 +66,7 @@ function chart(points) {
   const ticks = Array.from({ length: hours + 1 }, (_, hour) => hour).filter(hour => hour % tickStep === 0 || hour === hours);
   const drinkTimes = sequenceTimes(state.drinks.map(d => d.startTime));
   const markers = drinkTimes.map((time, i) => `<circle cx="${x((time - points[0].time) / 10)}" cy="180" r="5" fill="#9e6049"><title>Drink ${i + 1}: ${escape(formatTime(time))}</title></circle>`).join('');
-  return `<div class="chart-wrap"><svg id="bac-chart" data-steps="${steps}" viewBox="0 0 720 210" preserveAspectRatio="none" tabindex="0" role="img" aria-label="BAC projection. Move or touch the chart, or use arrow keys, to inspect values.">
+  return `<div class="chart-wrap"><svg id="bac-chart" data-steps="${steps}" viewBox="0 0 720 210" preserveAspectRatio="none" tabindex="0" role="img" aria-label="BAC projection, p${state.percentiles.low} to p${state.percentiles.high} with p50 line. Move or touch the chart, or use arrow keys, to inspect values.">
     <polygon points="${upper} ${lower}" fill="#b9e8e2"/><polyline points="${line}" fill="none" stroke="#126d6b" stroke-width="3"/>
     ${[0.5, 0.2].map(n => `<line x1="40" x2="700" y1="${y(n)}" y2="${y(n)}" stroke="#9e6049" stroke-dasharray="6 5"/><text x="4" y="${y(n)}">${n}</text>`).join('')}
     <text x="4" y="20">${num(max)}</text><line x1="40" x2="700" y1="180" y2="180" stroke="#415b68"/>
@@ -76,6 +76,7 @@ function chart(points) {
     </svg><div id="chart-info" class="chart-info" hidden></div></div>`;
 }
 function dashboard() {
+  const { low, high } = state.percentiles;
   let contents = '<p>Enter drinks and meals to calculate an estimate, or run the simulation manually. Estimates use 1,000 model runs and are not measurements.</p>';
   if (result) {
     let current = parseTime(now());
@@ -83,13 +84,13 @@ function dashboard() {
     const index = Math.min(144, Math.max(0, Math.floor((current - result.origin) / 10)));
     const p = result.points[index];
     contents = `<p class="muted">Calculated at ${escape(result.calculatedAt)}; not live. Dates are not stored, so this assumes the session began in the previous 24 hours. If that assumption is wrong, the current-time estimate is invalid.</p>
-      <h3>Modeled at ${clock(p.time)}</h3><p class="metric">${trio(p)} <small>‰</small></p><p>2.5th / 50th / 97.5th percentile</p>
-      <h3>Peak BAC</h3><p>${trio(result.peak)} ‰</p><p>Peak time percentiles: ${trio(result.peakTime, clock)}</p>
-      <h3>Threshold clearance times</h3><p class="muted">2.5th / median / 97.5th percentile. Already below a threshold is reported at peak. Beyond 24h means that percentile was not observed within the simulation horizon.</p>
-      <div class="table-wrap"><table><thead><tr><th>Concentration</th><th>Clock times</th></tr></thead><tbody>${[['Below 0.50 ‰', '0.5'], ['Below 0.20 ‰', '0.2'], ['Zero', '0']].map(([label, key]) => `<tr><th>${label}</th><td>${trio(result.clearance[key], clock)}</td></tr>`).join('')}</tbody></table></div>
-      ${chart(result.points)}<p class="muted">The shaded band is the 2.5th–97.5th percentile; the line is the median. Dots mark drink start times. The purple “Now” line appears only within the shown range and assumes the session began in the previous 24 hours. Times are local; the chart expands beyond five hours when needed. Thresholds are model reference values, not legal or safety determinations.</p>`;
+      <h3>Modeled at ${clock(p.time)}</h3><p class="metric"><span class="readout">${trio(p)} <small>‰</small></span></p><p>p${low} / p50 / p${high}</p>
+      <h3>Peak BAC</h3><p><span class="readout">${trio(result.peak)} ‰</span></p><p>Peak time percentiles: <span class="readout">${trio(result.peakTime, clock)}</span></p>
+      <h3>Threshold clearance times</h3><p class="muted">p${low} / p50 / p${high}. Already below a threshold is reported at peak. Beyond 24h means that percentile was not observed within the simulation horizon.</p>
+      <div class="table-wrap"><table><thead><tr><th>Concentration</th><th>Clock times</th></tr></thead><tbody>${[['Below 0.50 ‰', '0.5'], ['Below 0.20 ‰', '0.2'], ['Zero', '0']].map(([label, key]) => `<tr><th>${label}</th><td><span class="readout">${trio(result.clearance[key], clock)}</span></td></tr>`).join('')}</tbody></table></div>
+      ${chart(result.points)}<p class="muted">The shaded band is p${low}–p${high}; the line is p50. Dots mark drink start times. The purple “Now” line appears only within the shown range and assumes the session began in the previous 24 hours. Times are local; the chart expands beyond five hours when needed. Thresholds are model reference values, not legal or safety determinations.</p>`;
   }
-  return `<section><h2>Dashboard</h2>${button('Run simulation', 'simulate')} ${contents}<p class="muted">Linear clearance to zero omits slower Michaelis–Menten elimination below approximately 0.15 g/L. Model assumptions and personal variability can make these estimates inaccurate.</p></section>`;
+  return `<section><h2>Dashboard</h2><h3>Model-based percentile range</h3><div class="fields percentile-fields">${field('Lower percentile (p)', 'percentiles.low', low, { step: '0.5', min: 0, max: 49.5 })}${field('Upper percentile (p)', 'percentiles.high', high, { step: '0.5', min: 50.5, max: 100 })}</div><p class="muted">Adjust in 0.5-point steps. These are model outputs, not guaranteed real-world prediction bounds.</p>${button('Run simulation', 'simulate')} ${contents}<p class="muted">Linear clearance to zero omits slower Michaelis–Menten elimination below approximately 0.15 g/L. Model assumptions and personal variability can make these estimates inaccurate.</p></section>`;
 }
 function session() {
   const types = Object.fromEntries(Object.entries(TYPES).map(([k, v]) => [k, v.label]));
@@ -237,7 +238,7 @@ function showChartPoint(svg, index) {
   cursor.setAttribute('x2', position);
   cursor.setAttribute('visibility', 'visible');
   const info = document.querySelector('#chart-info');
-  info.textContent = `${clock(point.time)} · 2.5th / median / 97.5th: ${trio(point)} ‰`;
+  info.textContent = `${clock(point.time)} · ${trio(point)} ‰`;
   info.hidden = false;
   const width = svg.getBoundingClientRect().width, half = info.offsetWidth / 2;
   info.style.left = `${Math.max(half, Math.min(width - half, position / 720 * width))}px`;
